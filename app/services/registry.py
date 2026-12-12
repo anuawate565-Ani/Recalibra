@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import inspect
 import math
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -17,8 +18,15 @@ import mlflow
 import mlflow.sklearn
 from mlflow.tracking import MlflowClient
 from sklearn.pipeline import Pipeline
+from sqlalchemy.engine import make_url
+from sqlalchemy.exc import ArgumentError
 
-from app.config import PROJECT_ROOT, get_settings
+from app.config import (
+    DEFAULT_MLFLOW_TRACKING_URI,
+    PROJECT_ROOT,
+    ConfigurationError,
+    get_settings,
+)
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -28,12 +36,47 @@ REGISTRY_TAG_KEY = "recalibra_tag"
 MODEL_ARTIFACT_PATH = "model"
 
 
+def resolve_mlflow_tracking_uri(tracking_uri: str | None = None) -> str:
+    """Resolve the MLflow tracking URI.
+
+    Reads ``MLFLOW_TRACKING_URI`` from the environment / settings, falls back to
+    ``DATABASE_URL`` when set, and otherwise falls back to ``sqlite:////tmp/mlflow.db``.
+    """
+    if tracking_uri and tracking_uri.strip():
+        return tracking_uri.strip()
+
+    env_mlflow = os.environ.get("MLFLOW_TRACKING_URI", "").strip()
+    if env_mlflow:
+        return env_mlflow
+
+    try:
+        settings_uri = get_settings().mlflow_tracking_uri.strip()
+        if settings_uri:
+            return settings_uri
+    except ConfigurationError:
+        pass
+
+    env_db = os.environ.get("DATABASE_URL", "").strip()
+    if env_db:
+        return env_db
+
+    return DEFAULT_MLFLOW_TRACKING_URI
+
+
+def _safe_tracking_uri(uri: str) -> str:
+    """Mask passwords when logging database-backed MLflow tracking URIs."""
+    try:
+        return make_url(uri).render_as_string(hide_password=True)
+    except ArgumentError:
+        return uri
+
+
 def configure_mlflow(tracking_uri: str | None = None) -> None:
-    """Point MLflow at the tracking store (from ``.env`` unless a URI is given)."""
-    uri = tracking_uri or get_settings().mlflow_tracking_uri
+    """Point MLflow at the tracking store (env/settings unless an explicit URI is given)."""
+    uri = resolve_mlflow_tracking_uri(tracking_uri)
     mlflow.set_tracking_uri(uri)
     mlflow.set_experiment(MLFLOW_EXPERIMENT_NAME)
-    logger.info("MLflow configured", extra={"tracking_uri": uri})
+    logger.info("MLflow configured", extra={"tracking_uri": _safe_tracking_uri(uri)})
 
 
 def registered_model_name(dataset_name: str) -> str:

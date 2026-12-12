@@ -20,6 +20,7 @@ import mlflow
 import mlflow.sklearn
 import numpy as np
 import pandas as pd
+from mlflow.exceptions import MlflowException
 from sklearn.pipeline import Pipeline
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -28,7 +29,7 @@ from app.db.enums import ModelTag, TaskType
 from app.db.models import Dataset, ModelVersion, PredictionLog
 from app.services.features import build_feature_frame
 from app.services.preprocessing import FeatureSchema
-from app.services.registry import configure_mlflow, registered_model_name
+from app.services.registry import MODEL_ARTIFACT_PATH, configure_mlflow, registered_model_name
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -46,6 +47,21 @@ class ModelArtifactError(RuntimeError):
 
 class ModelNotFoundError(ServingError):
     """The requested dataset, model version or request id does not exist."""
+
+
+def is_missing_model_error(exc: BaseException) -> bool:
+    """Return True when ``exc`` indicates a model, version or artifact is missing."""
+    if isinstance(exc, (ModelArtifactError, ModelNotFoundError)):
+        return True
+    if isinstance(exc, MlflowException):
+        if exc.error_code == "RESOURCE_DOES_NOT_EXIST":
+            return True
+        message = str(exc).lower()
+        return any(
+            token in message
+            for token in ("not found", "does not exist", "registered model", "model version")
+        )
+    return False
 
 
 @dataclass
@@ -92,6 +108,8 @@ def load_pipeline(mv: ModelVersion) -> Pipeline:
     """Load a registered model version from MLflow (cached per name and version).
 
     Only load models from your own tracking store: MLflow stores them with cloudpickle.
+    Falls back to the run artifact URI if the registered model entry is missing, and
+    raises :class:`ModelArtifactError` when the model cannot be loaded.
     """
     key = (mv.registered_name, mv.version)
     if key not in _MODEL_CACHE:
@@ -101,6 +119,32 @@ def load_pipeline(mv: ModelVersion) -> Pipeline:
         try:
             _MODEL_CACHE[key] = mlflow.sklearn.load_model(uri)
         except Exception as exc:  # MLflow raises many types for missing or corrupt artifacts
+            run_id = (getattr(mv, "mlflow_run_id", None) or "").strip()
+            if run_id and is_missing_model_error(exc):
+                fallback_uri = f"runs:/{run_id}/{MODEL_ARTIFACT_PATH}"
+                logger.warning(
+                    "Registered model version missing in MLflow; trying run artifact fallback",
+                    extra={
+                        "registered_name": mv.registered_name,
+                        "version": mv.version,
+                        "uri": uri,
+                        "fallback_uri": fallback_uri,
+                    },
+                )
+                try:
+                    _MODEL_CACHE[key] = mlflow.sklearn.load_model(fallback_uri)
+                    return _MODEL_CACHE[key]
+                except Exception as fallback_exc:
+                    exc = fallback_exc
+            logger.warning(
+                "Model could not be loaded from MLflow store",
+                extra={
+                    "registered_name": mv.registered_name,
+                    "version": mv.version,
+                    "uri": uri,
+                    "error": str(exc),
+                },
+            )
             raise ModelArtifactError(
                 f"Model {mv.registered_name} v{mv.version} could not be loaded "
                 "from the MLflow store."

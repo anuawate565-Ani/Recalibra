@@ -8,6 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.config import (
+    DEFAULT_MLFLOW_TRACKING_URI,
     PROJECT_ROOT,
     AppConfig,
     ConfigurationError,
@@ -112,3 +113,24 @@ def test_ensure_directories_creates_folders(tmp_path: Path) -> None:
 
 def test_max_upload_bytes() -> None:
     assert make_settings(max_upload_mb=2).max_upload_bytes == 2 * 1024 * 1024
+
+
+def test_mlflow_tracking_uri_reads_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("DATABASE_URL", VALID_URL)
+    monkeypatch.setenv("MLFLOW_TRACKING_URI", "sqlite:////tmp/custom-mlflow.db")
+    settings = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert settings.mlflow_tracking_uri == "sqlite:////tmp/custom-mlflow.db"
+
+
+@pytest.mark.parametrize("raw_uri", [None, "", "   "])
+def test_mlflow_tracking_uri_falls_back_to_database_url(
+    monkeypatch: pytest.MonkeyPatch, raw_uri: str | None
+) -> None:
+    monkeypatch.delenv("MLFLOW_TRACKING_URI", raising=False)
+    settings = make_settings(mlflow_tracking_uri=raw_uri)
+    assert settings.mlflow_tracking_uri == VALID_URL
+
+
+def test_default_mlflow_tracking_uri_is_tmp_sqlite() -> None:
+    assert DEFAULT_MLFLOW_TRACKING_URI == "sqlite:////tmp/mlflow.db"
+    assert "sqlite:///mlflow.db" not in DEFAULT_MLFLOW_TRACKING_URI

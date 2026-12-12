@@ -33,6 +33,7 @@ PROJECT_ROOT: Path = Path(__file__).resolve().parents[1]
 ENV_FILE: Path = PROJECT_ROOT / ".env"
 
 REQUIRED_DRIVER = "postgresql+psycopg"
+DEFAULT_MLFLOW_TRACKING_URI = "sqlite:////tmp/mlflow.db"
 
 
 class ConfigurationError(RuntimeError):
@@ -65,8 +66,8 @@ class Settings(BaseSettings):
     db_pool_recycle_seconds: int = Field(default=1800, ge=30)
     db_echo: bool = False
 
-    # MLflow (its own local store, independent from the app database)
-    mlflow_tracking_uri: str = "sqlite:///mlflow.db"
+    # MLflow (uses MLFLOW_TRACKING_URI, falls back to DATABASE_URL, then /tmp SQLite)
+    mlflow_tracking_uri: str = Field(default="", repr=False)
 
     # API / UI
     api_host: str = "127.0.0.1"
@@ -112,6 +113,22 @@ class Settings(BaseSettings):
         if not url.host:
             raise ValueError("DATABASE_URL has no host.")
         return SecretStr(raw)
+
+    @field_validator("mlflow_tracking_uri", mode="before")
+    @classmethod
+    def _normalize_mlflow_tracking_uri(cls, value: object) -> str:
+        """Normalize None/whitespace so empty values trigger fallback resolution."""
+        if value is None:
+            return ""
+        return str(value).strip()
+
+    @model_validator(mode="after")
+    def _resolve_mlflow_tracking_uri(self) -> Settings:
+        """Fall back to DATABASE_URL when MLFLOW_TRACKING_URI is unset, else /tmp SQLite."""
+        if not self.mlflow_tracking_uri:
+            db_uri = self.database_url.get_secret_value().strip() if self.database_url else ""
+            self.mlflow_tracking_uri = db_uri or DEFAULT_MLFLOW_TRACKING_URI
+        return self
 
     @field_validator("artifacts_dir", "config_path")
     @classmethod

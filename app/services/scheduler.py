@@ -13,6 +13,7 @@ from typing import Any
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from apscheduler.triggers.interval import IntervalTrigger
+from mlflow.exceptions import MlflowException
 from sqlalchemy import select
 
 from app.config import get_app_config
@@ -22,6 +23,7 @@ from app.db.session import session_scope
 from app.services.drift import DriftError, run_drift_check
 from app.services.queries import champion_for, reports_for_dataset
 from app.services.retrain import run_retrain
+from app.services.serving import ModelArtifactError, ModelNotFoundError, is_missing_model_error
 from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -40,6 +42,7 @@ def drift_check_all() -> dict[str, int]:
     """Run a drift check for the champion of every dataset that has one."""
     counts = {"checked": 0, "skipped": 0, "failed": 0}
     for dataset_id in _dataset_ids():
+        champion_id: int | None = None
         try:
             with session_scope() as db:
                 dataset = db.get(Dataset, dataset_id)
@@ -47,11 +50,26 @@ def drift_check_all() -> dict[str, int]:
                 if champion is None:
                     counts["skipped"] += 1
                     continue
-                run_drift_check(db, champion.id)
+                champion_id = champion.id
+                run_drift_check(db, champion_id)
                 counts["checked"] += 1
         except DriftError as exc:
             counts["skipped"] += 1
             logger.info("Drift check skipped", extra={"dataset_id": dataset_id, "reason": str(exc)})
+        except (ModelArtifactError, ModelNotFoundError, MlflowException) as exc:
+            if is_missing_model_error(exc):
+                counts["skipped"] += 1
+                logger.warning(
+                    "Drift check skipped for stale model missing from MLflow store",
+                    extra={
+                        "dataset_id": dataset_id,
+                        "model_version_id": champion_id,
+                        "reason": str(exc),
+                    },
+                )
+            else:
+                counts["failed"] += 1
+                logger.exception("Drift check failed", extra={"dataset_id": dataset_id})
         except Exception:
             counts["failed"] += 1
             logger.exception("Drift check failed", extra={"dataset_id": dataset_id})
