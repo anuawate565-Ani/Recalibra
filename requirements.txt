@@ -1,0 +1,52 @@
+# =============================================================================
+# Recalibra - Python 3.11
+# Compatible-release ranges (lower bound = tested minimum, upper bound = next
+# major). After your first successful install run:
+#     pip freeze > requirements.lock.txt
+# and commit it if you want fully reproducible builds.
+# =============================================================================
+
+# --- Web / API ---------------------------------------------------------------
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.30,<1.0
+python-multipart>=0.0.9
+httpx>=0.27,<1.0
+
+# --- Config / validation -----------------------------------------------------
+pydantic>=2.7,<3.0
+pydantic-settings>=2.3,<3.0
+pyyaml>=6.0,<7.0
+
+# --- Database (PostgreSQL / Supabase) ----------------------------------------
+sqlalchemy>=2.0,<3.0
+psycopg[binary]>=3.2,<4.0
+
+# --- Data handling -----------------------------------------------------------
+pandas>=2.2,<3.0
+numpy>=1.26,<3.0
+pyarrow>=15.0
+openpyxl>=3.1,<4.0
+
+# --- Machine learning --------------------------------------------------------
+scikit-learn>=1.5,<2.0
+xgboost>=2.1,<4.0
+lightgbm>=4.5,<5.0
+optuna>=3.6,<5.0
+shap>=0.46,<1.0
+scipy>=1.13,<2.0
+joblib>=1.4,<2.0
+matplotlib>=3.8,<4.0
+
+# --- Experiment tracking / scheduling ----------------------------------------
+mlflow>=2.15,<4.0
+apscheduler>=3.10,<4.0
+
+# --- Dashboard ---------------------------------------------------------------
+# Pinned: the dashboard was built and verified on this exact version.
+streamlit==1.68.0
+plotly>=5.22,<7.0
+
+# --- Testing / code quality --------------------------------------------------
+pytest>=8.2,<10.0
+pytest-cov>=5.0,<8.0
+ruff>=0.5,<1.0

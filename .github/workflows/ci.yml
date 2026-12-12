@@ -1,0 +1,44 @@
+# Continuous integration: lint and unit tests on every push and pull request to main.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-unit:
+    name: Ruff + unit tests (Python 3.11)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Unit tests never connect to the database. The value only has to parse.
+      DATABASE_URL: postgresql+psycopg://ci:ci@localhost:5432/recalibra_ci?sslmode=require
+      APP_ENV: testing
+      PYTHONUNBUFFERED: "1"
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Lint with ruff
+        run: ruff check .
+
+      - name: Unit tests
+        run: pytest tests/unit -q

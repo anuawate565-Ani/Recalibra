@@ -1,0 +1,32 @@
+[project]
+name = "recalibra"
+version = "0.1.0"
+description = "Self-healing ML Ops platform: train, serve, monitor drift, retrain safely."
+requires-python = ">=3.11,<3.12"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = [".venv", "artifacts", "mlruns"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "C4"]
+ignore = ["B008"]  # FastAPI Depends(...) in argument defaults is idiomatic
+
+[tool.ruff.lint.per-file-ignores]
+# Plotly and Streamlit styling is clearer with dict(...) calls and long CSS/HTML lines.
+"ui/**" = ["C408", "E501", "SIM117"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "ui", "scripts"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+markers = [
+    "integration: needs a reachable PostgreSQL database (DATABASE_URL in .env)",
+]
+filterwarnings = [
+    "ignore::DeprecationWarning",
+]

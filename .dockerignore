@@ -1,0 +1,18 @@
+# Never send secrets, local envs, caches or generated artifacts into the image.
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.git/
+.github/
+artifacts/*
+!artifacts/.gitkeep
+mlruns/
+mlflow.db
+mlartifacts/
+*.zip

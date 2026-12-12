@@ -1,0 +1,63 @@
+# =============================================================================
+# Recalibra - tunable settings (no secrets here; secrets live in .env)
+# Every key is validated at startup by app/config.py (typos are rejected).
+# =============================================================================
+
+random_state: 42
+
+split:
+  test_size: 0.15
+  val_size: 0.15
+  stratify: true
+
+cv_folds: 5
+
+models:
+  classification: [logistic, random_forest, xgboost, lightgbm]
+  regression: [ridge, random_forest, xgboost, lightgbm]
+
+tuning:
+  enabled: true
+  trials_initial: 30
+  trials_retrain: 15
+  timeout_sec: 300
+
+drift:
+  window_size: 500
+  psi_warning: 0.10
+  psi_critical: 0.25
+  ks_alpha: 0.05
+  perf_warning: 0.05
+  perf_critical: 0.10
+  # Added (blueprint Section 10.2): unseen-category share above this = warning.
+  unseen_category_warning: 0.05
+  # Added: "top features" used for data_penalty = mean PSI of the top-N features
+  # ranked by model importance (blueprint Section 10.3 leaves N open).
+  top_n_features: 10
+
+health:
+  weights: {data: 0.4, prediction: 0.2, performance: 0.4}
+  critical_below: 60
+  warning_below: 80
+
+alerts:
+  # Same alert (same dedupe key) is not created again inside this window.
+  dedupe_window_hours: 24
+
+retrain:
+  min_improvement: 0.005
+  max_p95_latency_ms: 100
+  max_model_size_mb: 50
+  holdout_fraction: 0.2
+
+scheduler:
+  drift_check_minutes: 10
+  retrain_check_cron: "0 2 * * 1"
+
+llm:
+  enabled: false
+  provider: groq
+
+# Human-readable names for plain-English explanations (blueprint M10).
+# Example:  age: "Customer age"
+feature_labels: {}

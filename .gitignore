@@ -1,0 +1,40 @@
+# Secrets
+.env
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Generated artifacts (datasets, baselines, plots, SHAP, models)
+artifacts/*
+!artifacts/.gitkeep
+
+# MLflow local store
+mlruns/
+mlflow.db
+mlartifacts/
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+
+.env.*
+!.env.example
+artifacts/
+mlruns/
+mlflow.db
+.vscode/

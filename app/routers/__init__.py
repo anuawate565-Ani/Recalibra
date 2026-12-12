@@ -1,0 +1,1 @@
+"""FastAPI routers (HTTP endpoints)."""
